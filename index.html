@@ -22,11 +22,7 @@
   input{flex:1;min-width:0}
   button{cursor:pointer;white-space:nowrap}
   button:hover,button:focus-visible,input:focus-visible{border-color:#ffd77a;box-shadow:0 0 16px rgba(255,200,90,.5);outline:none}
-  select{font:600 1.05rem "Cormorant Garamond",Georgia,serif;border-radius:999px;border:1px solid rgba(255,220,150,.45);background:#0a1028;color:#fdf6e3;padding:10px 12px;max-width:42%;cursor:pointer}
-  #player{position:fixed;right:12px;bottom:80px;width:240px;text-align:right}
-  #player iframe{width:240px;height:200px;border:0;border-radius:12px;box-shadow:0 6px 24px #000a}
-  #player a{color:#ffd77a;text-shadow:0 1px 4px #000}
-  @media (max-width:520px){form{flex-wrap:wrap;justify-content:center}input{flex-basis:100%}select{max-width:none}#player{bottom:136px}}
+  @media (max-width:520px){form{flex-wrap:wrap;justify-content:center}input{flex-basis:100%}}
   @media (prefers-reduced-motion:reduce){h1{animation:none}}
   /* Responsive: los tamaños dependen del lado más corto, y se respetan las muescas del celular. */
   html,body{height:100dvh}
@@ -36,24 +32,10 @@
   #count,#sub{font-size:clamp(.95rem,min(4vw,3.2vh),1.5rem)}
   #sub{color:#ffd77a;text-shadow:0 1px 8px #000}
   form{bottom:calc(env(safe-area-inset-bottom) + 12px)}
-  input,button,select{min-height:46px}
-  #player{right:calc(env(safe-area-inset-right) + 8px);bottom:calc(var(--form,58px) + 22px)}
-  #player iframe{width:220px;height:200px}
-  #player{width:220px}
-  @media (min-width:700px) and (min-height:600px){form{width:min(680px,92vw)}input,button,select{font-size:1.2rem;min-height:52px}}
-  @media (orientation:landscape) and (max-height:500px){h1{font-size:2.4rem}#sub{display:none}#player{top:8px;bottom:auto}}
-  @media (max-width:360px){button,select{font-size:.95rem;padding:8px 10px}}
-  /* Radiola: se decora el marco; el interior del video es de YouTube y no se puede cambiar. */
-  #player{width:236px!important;padding:8px;text-align:center;border-radius:20px;background:linear-gradient(160deg,#00a455,#00603a);border:2px solid #ffd77a;box-shadow:0 10px 30px #000a,0 0 22px rgba(255,200,90,.45)}
-  #player[hidden]{display:none}
-  #player iframe{display:block;border-radius:12px;background:#000;box-shadow:none}
-  .cabeza{display:flex;align-items:center;gap:8px;padding:0 2px 8px}
-  .cabeza strong{flex:1;font-size:1.05rem;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .disco{width:28px;height:28px;flex:none;border-radius:50%;background:radial-gradient(circle,#ffd77a 0 18%,#d7263d 19% 38%,#111 39% 55%,#333 57%,#111 60%);border-top:2px solid #fff8;animation:girar 2s linear infinite}
-  @keyframes girar{to{transform:rotate(360deg)}}
-  #cerrar{min-height:0;width:28px;height:28px;padding:0;line-height:1}
-  #player a{display:inline-block;margin-top:6px;font-size:.95rem}
-  @media (prefers-reduced-motion:reduce){.disco{animation:none}}
+  input,button{min-height:46px}
+  @media (min-width:700px) and (min-height:600px){form{width:min(680px,92vw)}input,button{font-size:1.2rem;min-height:52px}}
+  @media (orientation:landscape) and (max-height:500px){h1{font-size:2.4rem}#sub{display:none}}
+  @media (max-width:360px){button{font-size:.95rem;padding:8px 10px}}
 </style>
 </head>
 <body>
@@ -66,20 +48,7 @@
 <form id="f">
   <input id="wish" maxlength="40" placeholder="Pedí un deseo…" aria-label="Tu deseo" autocomplete="off">
   <button type="submit">Mandalo 🏮</button>
-  <select id="cancion" aria-label="Escoge una canción de Rodolfo Aicardi">
-    <option value="">♪ Ponele música…</option>
-    <option value="BOjuL8WxnE0" data-mp3="musica/colegiala.mp3">La colegiala</option>
-    <option value="udAKZX9kA1I" data-mp3="musica/tabaco-y-ron.mp3">Tabaco y ron</option>
-    <option value="fj0uaWLs-Dc" data-mp3="musica/boquita-de-caramelo.mp3">Boquita de caramelo</option>
-    <option value="YjJZTgJezyE" data-mp3="musica/carinito.mp3">Cariñito</option>
-  </select>
 </form>
-<audio id="audio" loop></audio>
-<aside id="player" hidden>
-  <div class="cabeza"><span class="disco" aria-hidden="true"></span><strong id="nombre"></strong><button type="button" id="cerrar" aria-label="Cerrar la música">✕</button></div>
-  <iframe id="yt" title="Reproductor de YouTube" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-  <a id="ytlink" target="_blank" rel="noopener">Abrir en YouTube ↗</a>
-</aside>
 <script>
 "use strict";
 const cv = document.getElementById("sky"), g = cv.getContext("2d");
@@ -118,7 +87,6 @@ function resize() {
   const d = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
   const alto = document.getElementById("f").offsetHeight;
-  document.documentElement.style.setProperty("--form", alto + "px");
   ground = H - alto - Math.max(50, Math.min(110, H * .11));
   stars = Array.from({ length: Math.min(260, W * H / 4000) }, () => ({ x: rand(0, W), y: rand(0, ground), r: rand(.3, 1.4), p: rand(0, TAU) }));
   antojos = Array.from({ length: Math.min(36, Math.round(W / 40)) }, (_, n) =>
@@ -470,29 +438,6 @@ function countdown() {
   const days = Math.floor(s / 86400);
   el.textContent = `${days === 1 ? "Falta" : "Faltan"} ${days ? days + (days === 1 ? " día " : " días ") : ""}${p(s / 3600 % 24 | 0)}:${p(s / 60 % 60 | 0)}:${p(s % 60)} pa' la Navidad`;
 }
-
-/* Música: se usa el reproductor de YouTube con los videos publicados, sin copiar los audios. */
-const audio = document.getElementById("audio");
-document.getElementById("cancion").addEventListener("change", e => {
-  const opcion = e.target.selectedOptions[0], id = e.target.value;
-  const player = document.getElementById("player"), yt = document.getElementById("yt");
-  audio.pause(); audio.onerror = null; player.hidden = true; yt.removeAttribute("src");
-  if (!id) return;
-  const usarYouTube = () => {
-    document.getElementById("nombre").textContent = opcion.textContent;
-    player.hidden = false;
-    yt.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1`;
-    document.getElementById("ytlink").href = `https://www.youtube.com/watch?v=${id}`;
-  };
-  audio.onerror = usarYouTube;                              // no hay MP3 en la carpeta musica/
-  audio.src = opcion.dataset.mp3;
-  audio.play().catch(() => {});
-});
-
-document.getElementById("cerrar").addEventListener("click", () => {
-  const lista = document.getElementById("cancion");
-  lista.value = ""; lista.dispatchEvent(new Event("change"));
-});
 
 const wish = document.getElementById("wish");
 document.getElementById("f").addEventListener("submit", e => {
