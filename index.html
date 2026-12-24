@@ -2,9 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Una noche de Navidad</title>
-<meta name="" content="Una tarjeta navideña animada: un árbol de luces que gira bajo una aurora, con nieve, un pueblo y el trineo de Papá Noel. Haz clic en el cielo para lanzar fuegos artificiales, escucha un villancico o envía un deseo en un farolillo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Feliz Navidad desde Medellín</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:wght@400;600&display=swap">
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -23,26 +22,58 @@
   input{flex:1;min-width:0}
   button{cursor:pointer;white-space:nowrap}
   button:hover,button:focus-visible,input:focus-visible{border-color:#ffd77a;box-shadow:0 0 16px rgba(255,200,90,.5);outline:none}
+  select{font:600 1.05rem "Cormorant Garamond",Georgia,serif;border-radius:999px;border:1px solid rgba(255,220,150,.45);background:#0a1028;color:#fdf6e3;padding:10px 12px;max-width:42%;cursor:pointer}
+  #player{position:fixed;right:12px;bottom:80px;width:240px;text-align:right}
+  #player iframe{width:240px;height:200px;border:0;border-radius:12px;box-shadow:0 6px 24px #000a}
+  #player a{color:#ffd77a;text-shadow:0 1px 4px #000}
+  @media (max-width:520px){form{flex-wrap:wrap;justify-content:center}input{flex-basis:100%}select{max-width:none}#player{bottom:136px}}
   @media (prefers-reduced-motion:reduce){h1{animation:none}}
+  /* Responsive: los tamaños dependen del lado más corto, y se respetan las muescas del celular. */
+  html,body{height:100dvh}
+  canvas{height:100dvh;-webkit-tap-highlight-color:transparent}
+  header{top:calc(env(safe-area-inset-top) + 2vh)}
+  h1{font-size:clamp(2.6rem,min(11vw,13vh),7rem)}
+  #count,#sub{font-size:clamp(.95rem,min(4vw,3.2vh),1.5rem)}
+  #sub{color:#ffd77a;text-shadow:0 1px 8px #000}
+  form{bottom:calc(env(safe-area-inset-bottom) + 12px)}
+  input,button,select{min-height:46px}
+  #player{right:calc(env(safe-area-inset-right) + 8px);bottom:calc(var(--form,58px) + 22px)}
+  #player iframe{width:220px;height:200px}
+  #player{width:220px}
+  @media (min-width:700px) and (min-height:600px){form{width:min(680px,92vw)}input,button,select{font-size:1.2rem;min-height:52px}}
+  @media (orientation:landscape) and (max-height:500px){h1{font-size:2.4rem}#sub{display:none}#player{top:8px;bottom:auto}}
+  @media (max-width:360px){button,select{font-size:.95rem;padding:8px 10px}}
 </style>
 </head>
 <body>
-<canvas id="sky" aria-label="Escena animada de Nochebuena. Haz clic para lanzar fuegos artificiales."></canvas>
+<canvas id="sky" aria-label="Nochebuena en las laderas de Medellín, con metrocable y fuegos artificiales."></canvas>
 <header>
   <h1>Feliz Navidad</h1>
+  <p id="sub">desde Medellín, con todo el corazón</p>
   <p id="count" aria-live="off"></p>
 </header>
 <form id="f">
-  <input id="wish" maxlength="40" placeholder="Deseo…" aria-label="Tu deseo" autocomplete="off">
-  <button type="submit">Enviar deseo 🏮</button>
-  <button type="button" id="music" aria-pressed="false">♪ Música</button>
+  <input id="wish" maxlength="40" placeholder="Pedí un deseo…" aria-label="Tu deseo" autocomplete="off">
+  <button type="submit">Mandalo 🏮</button>
+  <select id="cancion" aria-label="Escoge una canción de Rodolfo Aicardi">
+    <option value="">♪ Ponele música…</option>
+    <option value="BOjuL8WxnE0" data-mp3="musica/colegiala.mp3">La colegiala</option>
+    <option value="udAKZX9kA1I" data-mp3="musica/tabaco-y-ron.mp3">Tabaco y ron</option>
+    <option value="fj0uaWLs-Dc" data-mp3="musica/boquita-de-caramelo.mp3">Boquita de caramelo</option>
+    <option value="YjJZTgJezyE" data-mp3="musica/carinito.mp3">Cariñito</option>
+  </select>
 </form>
+<audio id="audio" loop></audio>
+<aside id="player" hidden>
+  <iframe id="yt" title="Reproductor de YouTube" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <a id="ytlink" target="_blank" rel="noopener">Abrir en YouTube ↗</a>
+</aside>
 <script>
 "use strict";
 const cv = document.getElementById("sky"), g = cv.getContext("2d");
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let W, H, ground, stars, flakes, houses;
+let W, H, ground, stars, antojos, ciudad;
 const sparks = [], lanterns = [], shooting = [];
 
 /* Glows are pre-rendered once per colour: drawing an image is far cheaper than shadowBlur on every light. */
@@ -74,11 +105,59 @@ const lights = Array.from({ length: 170 }, (_, i) => {
 function resize() {
   const d = Math.min(devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
-  ground = H * .84;
+  const alto = document.getElementById("f").offsetHeight;
+  document.documentElement.style.setProperty("--form", alto + "px");
+  ground = H - alto - Math.max(50, Math.min(110, H * .11));
   stars = Array.from({ length: Math.min(260, W * H / 4000) }, () => ({ x: rand(0, W), y: rand(0, ground), r: rand(.3, 1.4), p: rand(0, TAU) }));
-  flakes = Array.from({ length: Math.min(320, W / 4) }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(.2, 1), p: rand(0, TAU) }));
-  houses = [];
-  for (let x = -10; x < W; x += rand(55, 100)) houses.push({ x, w: rand(38, 62), h: rand(28, 55), lit: Math.random() < .8 });
+  antojos = Array.from({ length: Math.min(36, Math.round(W / 40)) }, (_, n) =>
+    ({ x: rand(0, W), y: rand(-H, H), z: rand(.4, 1), giro: rand(0, TAU), natilla: n % 2 === 0 }));
+  ciudad = pintarCiudad();
+}
+
+/* La ladera tiene miles de casitas: se pinta una sola vez en un lienzo aparte y luego solo se copia. */
+const ladera = (x, base, amp, fase) => base - Math.abs(x / W - .5) * amp - Math.sin(x * .008 + fase) * H * .025;
+function pintarCiudad() {
+  const c = document.createElement("canvas"), k = c.getContext("2d"), d = Math.min(devicePixelRatio || 1, 2);
+  c.width = W * d; c.height = H * d; k.setTransform(d, 0, 0, d, 0, 0);
+  const capas = [
+    { base: H * .66, amp: H * .28, fase: 0, fondo: "#111c3c", casas: .0016, t: 3 },
+    { base: H * .75, amp: H * .34, fase: 2, fondo: "#182043", casas: .0024, t: 5 },
+    { base: H * .86, amp: H * .30, fase: 4, fondo: "#1d1b33", casas: .0018, t: 8 },
+  ];
+  for (const l of capas) {
+    k.fillStyle = l.fondo; k.beginPath(); k.moveTo(0, H);
+    for (let x = 0; x <= W + 10; x += 10) k.lineTo(x, ladera(x, l.base, l.amp, l.fase));
+    k.lineTo(W, H); k.fill();
+    for (let i = 0; i < W * H * l.casas; i++) {
+      const x = rand(0, W), top = ladera(x, l.base, l.amp, l.fase), y = rand(top + 3, Math.max(top + 4, ground));
+      k.fillStyle = ["#7a3b2e", "#8f4a34", "#5d3550", "#2f4a6b"][Math.random() * 4 | 0];   // ladrillo y fachadas
+      k.fillRect(x, y, l.t * 1.6, l.t);
+      if (Math.random() < .65) {
+        k.fillStyle = ["#ffd46b", "#ffb347", "#fff1c4", "#8fe3ff", "#ff6b7d", "#7dffa8"][Math.random() < .8 ? Math.random() * 3 | 0 : 3 + Math.random() * 3 | 0];
+        k.fillRect(x + l.t * .5, y + l.t * .3, l.t * .45, l.t * .45);
+      }
+    }
+  }
+  return c;
+}
+
+/* Metrocable: el cable es una curva y cada cabina avanza por ella. */
+function metrocable(t) {
+  const a = { x: -20, y: ground - H * .06 }, b = { x: W * .5, y: H * .72 }, c = { x: W + 20, y: H * .38 };
+  const punto = u => ({ x: (1-u)*(1-u)*a.x + 2*(1-u)*u*b.x + u*u*c.x, y: (1-u)*(1-u)*a.y + 2*(1-u)*u*b.y + u*u*c.y });
+  g.strokeStyle = "#8d9ac4"; g.lineWidth = 4;
+  for (const u of [.12, .38, .64, .9]) {                    // torres
+    const p = punto(u); g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x, p.y + H * .13); g.moveTo(p.x - 10, p.y); g.lineTo(p.x + 10, p.y); g.stroke();
+  }
+  g.lineWidth = 1.5; g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(b.x, b.y, c.x, c.y); g.stroke();
+  for (let i = 0; i < 7; i++) {
+    const p = punto((i / 7 + (calm ? 0 : t * .025)) % 1);
+    g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x, p.y + 9); g.stroke();
+    glow("#ffe9a0", p.x, p.y + 19, 24, .3);
+    g.fillStyle = "#eef1f2"; g.beginPath(); g.roundRect(p.x - 13, p.y + 9, 26, 23, 7); g.fill();   // carrocería clara
+    g.fillStyle = "#1d3a4a"; g.fillRect(p.x - 11, p.y + 13, 10, 9); g.fillRect(p.x + 1, p.y + 13, 10, 9); // ventanas
+    g.fillStyle = "#00994c"; g.fillRect(p.x - 13, p.y + 24, 26, 5);                                  // franja verde
+  }
 }
 
 function sky(t) {
@@ -101,50 +180,189 @@ function sky(t) {
   g.globalCompositeOperation = "source-over";
 }
 
-function moonAndSleigh(t) {
+function luna() {
   const mx = W * .82, my = H * .3, r = Math.max(30, Math.min(W, H) * .07);
   glow("#ffeebb", mx, my, r * 3, .5); disc(mx, my, r, "#fdf3cd");
   for (const [x, y, s] of [[-.3, -.2, .18], [.25, .3, .24], [.35, -.35, .1]]) disc(mx + x * r, my + y * r, s * r, "#ecdfae");
-  const span = W + 500, x = (t * 90) % span - 250, y = H * .3 + Math.sin(t * .9) * 22;
-  g.save(); g.translate(x, y); g.scale(Math.min(1, W / 800 + .25), Math.min(1, W / 800 + .25));
-  glow("#8fa8ff", 70, 0, 150, .3);                      // moonlit halo so the silhouette reads against the sky
-  g.fillStyle = g.strokeStyle = "#0a0f26"; g.lineWidth = 3; g.lineCap = "round";
-  g.beginPath(); g.moveTo(-30, 0); g.quadraticCurveTo(-28, 22, 0, 20); g.lineTo(24, 16); g.quadraticCurveTo(34, 6, 26, -4); g.lineTo(18, 6); g.lineTo(-14, 4); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(-28, 28); g.lineTo(26, 28); g.quadraticCurveTo(40, 26, 36, 16); g.stroke();
-  disc(-4, -4, 9, "#0a0f26"); disc(0, -18, 6, "#0a0f26"); disc(-20, -2, 10, "#0a0f26");     // Santa and sack
-  g.beginPath(); g.moveTo(-5, -22); g.lineTo(5, -23); g.lineTo(-11, -30); g.fill();
-  g.beginPath(); g.moveTo(26, 8); g.lineTo(150, -6); g.lineWidth = 1; g.stroke();
-  for (let i = 0; i < 3; i++) {                            // three galloping reindeer
-    const px = 62 + i * 44, py = -i * 5 + Math.sin(t * 7 + i) * 3, k = Math.sin(t * 9 + i * 2) * 6;
-    g.beginPath(); g.ellipse(px, py, 14, 7, -.1, 0, TAU); g.fill();
-    disc(px + 16, py - 10, 5, "#0a0f26");
-    g.lineWidth = 3; g.beginPath(); g.moveTo(px + 9, py - 3); g.lineTo(px + 15, py - 9);
-    g.moveTo(px - 8, py + 4); g.lineTo(px - 15 - k, py + 17); g.moveTo(px + 8, py + 4); g.lineTo(px + 15 + k, py + 16); g.stroke();
-    g.lineWidth = 1.5; g.beginPath(); g.moveTo(px + 16, py - 14); g.lineTo(px + 11, py - 25); g.moveTo(px + 14, py - 19); g.lineTo(px + 20, py - 25); g.stroke();
-  }
-  glow("#ff3344", 62 + 88 + 21, -20 + Math.sin(t * 7 + 2) * 3, 9);
-  g.restore();
-  for (let i = 1; i < 14; i++) glow("#ffd77a", x - 30 - i * 11, H * .3 + Math.sin((t - i * .12) * .9) * 22 + 18 + rand(-4, 4), 5, 1 - i / 14);
 }
 
-function land(t) {
-  g.fillStyle = "#111b3d"; g.beginPath(); g.moveTo(0, H);
-  for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, ground - 38 - Math.sin(x * .006 + 1) * 26);
-  g.lineTo(W, H); g.fill();
-  for (const h of houses) {
-    const y = ground - h.h;
-    g.fillStyle = "#0b1230"; g.fillRect(h.x, y, h.w, h.h + 12);
-    g.fillStyle = "#e8eeff"; g.beginPath(); g.moveTo(h.x - 6, y); g.lineTo(h.x + h.w / 2, y - h.h * .55); g.lineTo(h.x + h.w + 6, y); g.fill();
-    if (h.lit) {
-      glow("#ffb347", h.x + h.w / 2, y + h.h / 2, h.w * .7, .35);
-      g.fillStyle = "#ffcf6e"; g.fillRect(h.x + h.w * .2, y + h.h * .3, 9, 11); g.fillRect(h.x + h.w * .62, y + h.h * .3, 9, 11);
-    }
+function equipo(t) {
+  const { x, y } = trineo;
+  g.save(); g.translate(x, y); g.scale(escala(), escala());
+  glow("#8fa8ff", 70, 0, 150, .3);                      // moonlit halo so the silhouette reads against the sky
+  g.fillStyle = g.strokeStyle = "#0a0f26"; g.lineCap = "round";
+  if (!derribo) { g.beginPath(); g.moveTo(26, 8); g.lineTo(150, -6); g.lineWidth = 1; g.stroke(); }
+  pieza(0, 10, -60, -4, () => {                             // trineo y costal
+    g.lineWidth = 3;
+    g.beginPath(); g.moveTo(-30, 0); g.quadraticCurveTo(-28, 22, 0, 20); g.lineTo(24, 16); g.quadraticCurveTo(34, 6, 26, -4); g.lineTo(18, 6); g.lineTo(-14, 4); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(-28, 28); g.lineTo(26, 28); g.quadraticCurveTo(40, 26, 36, 16); g.stroke();
+    disc(-20, -2, 10, "#0a0f26");
+  });
+  if (!santaCaido) pieza(0, -6, -90, 7, () => santa(0, -6, 0));
+  for (let i = 0; i < 3; i++) {                             // tres renos
+    const px = 62 + i * 44, py = -i * 5 + (derribo ? 0 : Math.sin(t * 7 + i) * 3), k = Math.sin(t * 9 + i * 2) * 6;
+    pieza(px, py, -20 + i * 45, (i % 2 ? -1 : 1) * 5, () => {
+      g.fillStyle = g.strokeStyle = "#0a0f26";
+      g.beginPath(); g.ellipse(px, py, 14, 7, -.1, 0, TAU); g.fill();
+      disc(px + 16, py - 10, 5, "#0a0f26");
+      g.lineWidth = 3; g.beginPath(); g.moveTo(px + 9, py - 3); g.lineTo(px + 15, py - 9);
+      g.moveTo(px - 8, py + 4); g.lineTo(px - 15 - k, py + 17); g.moveTo(px + 8, py + 4); g.lineTo(px + 15 + k, py + 16); g.stroke();
+      g.lineWidth = 1.5; g.beginPath(); g.moveTo(px + 16, py - 14); g.lineTo(px + 11, py - 25); g.moveTo(px + 14, py - 19); g.lineTo(px + 20, py - 25); g.stroke();
+      if (i === 2) glow("#ff3344", px + 21, py - 10, 9);
+    });
   }
-  const snow = g.createLinearGradient(0, ground, 0, H);
-  snow.addColorStop(0, "#eef3ff"); snow.addColorStop(1, "#8b9bd0");
-  g.fillStyle = snow; g.beginPath(); g.moveTo(0, H);
-  for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, ground + Math.sin(x * .012) * 7);
-  g.lineTo(W, H); g.fill();
+  g.restore();
+  if (!derribo) for (let i = 1; i < 14; i++) glow("#ffd77a", x - 30 - i * 11, y + 18 + rand(-4, 4), 5, 1 - i / 14);
+}
+
+/* ---- Santa, cohetes y choque ---- */
+const escala = () => Math.min(1, W / 800 + .25, H / 520);
+const trineo = { x: -200, y: 0 };
+let santaCaido = null, cohete = null, contador = 0, choquePendiente = false, espera = 2;
+
+function santa(x, y, giro) {
+  g.save(); g.translate(x, y); g.rotate(giro);
+  disc(0, 2, 9, "#d7263d"); disc(2, -10, 6, "#f3c6a0"); disc(3, -6, 5, "#fff");
+  g.fillStyle = "#d7263d"; g.beginPath(); g.moveTo(-4, -13); g.lineTo(8, -14); g.lineTo(-9, -24); g.fill();
+  disc(-9, -24, 3, "#fff");
+  g.restore();
+}
+
+/* Derribo total: al tocar a Santa, cada pieza cae con su propia velocidad y giro. */
+let derribo = null;
+function pieza(cx, cy, vx, giro, dibujar) {
+  if (!derribo) return dibujar();
+  const t = derribo.t, piso = (ground - 20 - trineo.y) / escala();
+  const y = Math.min(piso, cy - 120 * t + 190 * t * t);
+  const enPiso = y === piso;
+  const tv = enPiso ? (120 + Math.sqrt(14400 + 760 * (piso - cy))) / 380 : t;   // al tocar el piso deja de moverse
+  g.save(); g.translate(cx + vx * tv, y); g.rotate(giro * tv); g.translate(-cx, -cy); dibujar(); g.restore();
+}
+const tocaSanta = (x, y) => !derribo && !santaCaido && Math.hypot(x - trineo.x, y - (trineo.y - 6 * escala())) < 45;
+
+/* Posición del reno del medio, que es el blanco. */
+const reno = () => ({ x: trineo.x + 106 * escala(), y: trineo.y - 5 * escala() });
+
+function moverTrineo(dt, t) {
+  if (derribo) {
+    derribo.t += dt;
+    if (derribo.t > 6) { derribo = null; trineo.x = -250; }
+    return;
+  }
+  trineo.x += 90 * dt; trineo.y = H * .3 + Math.sin(t * .9) * 22;
+  if (trineo.x > W + 250) { trineo.x = -250; if (santaCaido?.fin) santaCaido = null; }   // Santa vuelve en la siguiente pasada
+}
+
+function lanzar() {
+  contador = contador % 10 + 1;
+  if (contador === 10) choquePendiente = true;
+  else cohete = { x0: rand(W * .1, W * .9), y0: ground, x1: rand(W * .1, W * .9), y1: rand(H * .18, H * .45), u: 0, choca: false };
+}
+
+function cohetes(dt) {
+  espera -= dt;
+  if (espera <= 0) { espera += 3; lanzar(); }
+  const r = reno();
+  // El décimo espera a que el trineo esté a la vista y con Santa montado.
+  if (choquePendiente && !santaCaido && !derribo && r.x > W * .25 && r.x < W * .7) {
+    choquePendiente = false; cohete = { x0: W * .5, y0: ground, u: 0, choca: true };
+  }
+  if (!cohete) return;
+  cohete.u += dt;
+  const fin = cohete.choca ? r : { x: cohete.x1, y: cohete.y1 }, u = Math.min(1, cohete.u);
+  const x = cohete.x0 + (fin.x - cohete.x0) * u, y = cohete.y0 + (fin.y - cohete.y0) * (1 - (1 - u) ** 2);
+  glow("#ffd77a", x, y, 14); sparks.push({ x, y, vx: rand(-12, 12), vy: rand(10, 50), life: .4, c: "#ffb347" });
+  if (u === 1) {
+    burst(x, y);
+    if (cohete.choca) { burst(x, y); santaCaido = nuevaCaida(); }
+    cohete = null;
+  }
+}
+
+/* La caída tiene etapas: cae, junta los regalos y sale corriendo con ellos. */
+const nuevaCaida = () => ({ x: trineo.x, y: trineo.y, vx: -40, vy: -170, giro: 0, t: 0, enSuelo: 0, lado: 0, fin: false });
+const RECOGER = .6, CARGADO = 1.8;
+
+function caida(dt) {
+  const s = santaCaido; if (!s || s.fin) return;
+  s.t += dt;
+  const suelo = ground - 16;
+  if (s.enSuelo === 0 && (s.y < suelo || s.vy < 0)) {
+    s.vy += 260 * dt; s.x = Math.max(30, Math.min(W - 30, s.x + s.vx * dt)); s.y += s.vy * dt; s.giro += 7 * dt;
+  } else {
+    s.y = suelo; s.enSuelo += dt; s.giro = s.enSuelo < RECOGER ? Math.PI / 2 : 0;
+  }
+  if (s.enSuelo > CARGADO) {
+    s.lado ||= s.x < W / 2 ? -1 : 1;                        // huye por el borde más cercano
+    s.x += s.lado * Math.max(90, W * .16) * dt;
+    if (s.x < -90 || s.x > W + 90) s.fin = true;
+  }
+  g.save(); g.translate(s.x, s.y); g.scale(1.6, 1.6);
+  if (s.giro === 0) {                                       // piernas al correr
+    const paso = s.lado ? Math.sin(s.t * 14) * 5 : 0;
+    g.strokeStyle = "#7a1424"; g.lineWidth = 4; g.lineCap = "round";
+    g.beginPath(); g.moveTo(-3, 8); g.lineTo(-4 - paso, 17); g.moveTo(3, 8); g.lineTo(4 + paso, 17); g.stroke();
+  }
+  santa(0, 0, s.giro); g.restore();
+  const frase = s.lado ? "¡Me llevo los regalos!" : s.t < 4 ? "¡Uy, parce!" : "";
+  if (frase) {
+    g.font = '600 22px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
+    g.fillText(frase, Math.max(100, Math.min(W - 100, s.x)), s.y - (s.lado ? 120 : 45)); g.shadowBlur = 0;
+  }
+}
+
+/* Los regalos están bajo el árbol hasta que Santa los recoge; entonces vuelan a su espalda. */
+function regalos() {
+  const th = Math.min(H * .42, W * .85), tw = th * .36, cx = W / 2, base = ground + 4, s = santaCaido;
+  if (s?.fin) return;                                       // ya se los llevó
+  const u = s ? Math.max(0, Math.min(1, (s.enSuelo - RECOGER) / (CARGADO - RECOGER))) : 0;
+  let pila = 0;
+  [[-1.0, .11, "#c8324a"], [-.55, .075, "#2d6cdf"], [.55, .09, "#d9a441"], [.98, .07, "#7b3fc4"]].forEach(([o, t, c]) => {
+    let w = th * t, x = cx + o * tw - w / 2, y = base + 6 - w * .8;
+    if (u > 0) {
+      const chico = Math.min(w, 30);                        // se apilan encima de Santa
+      pila += chico * .8;
+      x += (s.x - chico / 2 - x) * u;
+      y += (s.y - 30 - pila - y) * u - Math.sin(u * Math.PI) * 60;
+      w += (chico - w) * u;
+    }
+    g.fillStyle = c; g.fillRect(x, y, w, w * .8);
+    g.fillStyle = "#fff3cc"; g.fillRect(x + w * .43, y, w * .14, w * .8); g.fillRect(x, y, w, w * .1);
+    g.strokeStyle = "#fff3cc"; g.lineWidth = 2; g.beginPath();
+    g.ellipse(x + w * .38, y - w * .08, w * .13, w * .08, .5, 0, TAU); g.ellipse(x + w * .62, y - w * .08, w * .13, w * .08, -.5, 0, TAU); g.stroke();
+  });
+}
+
+function gritoDerribo() {
+  if (!derribo || derribo.t > 4) return;
+  g.font = '600 28px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
+  g.fillText("¡Se cayeron todos, ome!", W / 2, H * .24); g.shadowBlur = 0;
+}
+
+function rio(t) {
+  const alto = H - ground, via = ground + Math.min(46, alto * .3), agua = via + 10;
+  const fondo = g.createLinearGradient(0, agua, 0, H);
+  fondo.addColorStop(0, "#14386b"); fondo.addColorStop(1, "#050d24");
+  g.fillStyle = fondo; g.fillRect(0, agua, W, H - agua);
+  const colores = ["#ff4d8d", "#ffd34d", "#4dd8ff", "#8dff6a", "#c77dff"];
+  const paso = 90;
+  for (let i = 0, x = paso / 2; x < W + paso; i++, x += paso) {            // alumbrados y su reflejo
+    const c = colores[i % 5], r = 24;
+    for (let j = 0; j <= 8; j++) {
+      const a = Math.PI + j * Math.PI / 8, px = x + Math.cos(a) * paso * .45, py = agua + 30 + Math.sin(a) * r;
+      glow(c, px, py, 6, .7 + .3 * Math.sin(t * 4 - j));
+      glow(c, px + Math.sin(t * 2 + j) * 3, agua + 44 - Math.sin(a) * r * .6, 7, .25);
+    }
+    glow(colores[(i + 2) % 5], x, agua + 8, 14 + 3 * Math.sin(t * 3 + i));
+  }
+  g.fillStyle = "#5b668c"; g.fillRect(0, via, W, 5);                       // viaducto
+  const largo = 70, x0 = (t * 80) % (W + largo * 8) - largo * 3;
+  for (let v = 0; v < 3; v++) {                                            // tren del metro
+    const x = x0 + v * (largo + 3);
+    g.fillStyle = "#f1f4f5"; g.beginPath(); g.roundRect(x, via - 24, largo, 24, [7, 7, 2, 2]); g.fill();
+    g.fillStyle = "#1d3a4a"; for (let i = 0; i < 4; i++) g.fillRect(x + 7 + i * 15, via - 19, 11, 8);
+    g.fillStyle = "#00994c"; g.fillRect(x, via - 8, largo, 5);
+  }
 }
 
 function star(x, y, r, spin) {
@@ -154,7 +372,9 @@ function star(x, y, r, spin) {
 }
 
 function tree(t) {
-  const th = Math.min(H * .5, W * 1.05), tw = th * .36, cx = W / 2, base = ground + 4, spin = calm ? 0 : t * .35;
+  const th = Math.min(H * .42, W * .85), tw = th * .36, cx = W / 2, base = ground + 4, spin = calm ? 0 : t * .35;
+  const suelo = g.createLinearGradient(0, ground, 0, H); suelo.addColorStop(0, "#1f4a35"); suelo.addColorStop(1, "#08150f");
+  g.fillStyle = suelo; g.fillRect(0, ground, W, H - ground);
   g.fillStyle = "#4a2c1a"; g.fillRect(cx - th * .035, base - th * .1, th * .07, th * .11);
   glow("#2fae6a", cx, base - th * .4, th * .55, .18);
   const project = p => {
@@ -169,13 +389,6 @@ function tree(t) {
   }
   const top = base - th * .98;
   glow("#ffd34d", cx, top, th * (.13 + .015 * Math.sin(t * 2.5))); star(cx, top, th * .045, Math.sin(t) * .12);
-  [[-1.0, .11, "#c8324a"], [-.55, .075, "#2d6cdf"], [.55, .09, "#d9a441"], [.98, .07, "#7b3fc4"]].forEach(([o, s, c]) => {
-    const w = th * s, x = cx + o * tw - w / 2, y = base + 6 - w * .8;
-    g.fillStyle = c; g.fillRect(x, y, w, w * .8);
-    g.fillStyle = "#fff3cc"; g.fillRect(x + w * .43, y, w * .14, w * .8); g.fillRect(x, y, w, w * .1);
-    g.strokeStyle = "#fff3cc"; g.lineWidth = 2; g.beginPath();
-    g.ellipse(x + w * .38, y - w * .08, w * .13, w * .08, .5, 0, TAU); g.ellipse(x + w * .62, y - w * .08, w * .13, w * .08, -.5, 0, TAU); g.stroke();
-  });
 }
 
 function burst(x, y) {
@@ -208,54 +421,59 @@ function effects(dt, t) {
   }
 }
 
-function snowfall(dt, t) {
-  for (const f of flakes) {
-    if (!calm) { f.y += (18 + f.z * 55) * dt; f.x += Math.sin(t + f.p) * 14 * dt; }
-    if (f.y > H) { f.y = -5; f.x = rand(0, W); }
-    g.globalAlpha = .35 + f.z * .6; disc(f.x, f.y, .6 + f.z * 2.4, "#fff");
+/* Los dos antojos se dibujan con formas: un buñuelo es una bola dorada y la natilla, un cuadro con canela. */
+function bunuelo() {
+  const dorado = g.createRadialGradient(-4, -5, 2, 0, 0, 13);
+  dorado.addColorStop(0, "#ffd98a"); dorado.addColorStop(.6, "#d9912f"); dorado.addColorStop(1, "#99571a");
+  disc(0, 0, 13, dorado);
+  for (const [x, y] of [[-5, 3], [4, -6], [6, 4], [-2, -2], [1, 8]]) disc(x, y, 1.3, "#a96320");
+}
+function natilla() {
+  g.fillStyle = "#c98f4e"; g.beginPath(); g.roundRect(-14, -5, 28, 16, 3); g.fill();      // costado
+  g.fillStyle = "#f3d49b"; g.beginPath(); g.roundRect(-14, -11, 28, 13, 3); g.fill();     // cara de arriba
+  for (const [x, y] of [[-8, -6], [-3, -3], [1, -8], [6, -4], [9, -7]]) disc(x, y, 1.2, "#7a3f16"); // canela
+}
+function lluvia(dt) {
+  for (const a of antojos) {
+    if (!calm) { a.y += (25 + a.z * 50) * dt; a.giro += dt * (a.z - .7) * 2; }
+    if (a.y > H + 30) { a.y = -30; a.x = rand(0, W); }
+    g.save(); g.translate(a.x, a.y); g.rotate(a.giro); g.scale(a.z, a.z);
+    a.natilla ? natilla() : bunuelo();
+    g.restore();
   }
-  g.globalAlpha = 1;
 }
 
 let last = 0;
 function frame(ms) {
   const t = ms / 1000, dt = Math.min(.05, t - last); last = t;
-  sky(t); moonAndSleigh(calm ? 5 : t + 3); land(t); tree(t); effects(dt, t); snowfall(dt, t);
+  moverTrineo(dt, t); sky(t); luna(); g.drawImage(ciudad, 0, 0, W, H); metrocable(t); tree(t); rio(t); equipo(t); cohetes(dt); caida(dt); regalos(); gritoDerribo(); effects(dt, t); lluvia(dt);
   requestAnimationFrame(frame);
 }
 
 /* Countdown uses the viewer's own clock and time zone. */
 function countdown() {
   const now = new Date(), el = document.getElementById("count");
-  if (now.getMonth() === 11 && now.getDate() >= 25) { el.textContent = "¡Es Navidad! Que tu hogar se llene de calor y luz ✨"; return; }
+  if (now.getMonth() === 11 && now.getDate() >= 25) { el.textContent = "¡Llegó la Navidad, parce! ✨"; return; }
   const s = Math.floor((new Date(now.getFullYear(), 11, 25) - now) / 1000), p = n => String(n).padStart(2, "0");
   const days = Math.floor(s / 86400);
-  el.textContent = `${days === 1 ? "Falta" : "Faltan"} ${days ? days + (days === 1 ? " día " : " días ") : ""}${p(s / 3600 % 24 | 0)}:${p(s / 60 % 60 | 0)}:${p(s % 60)} para Navidad`;
+  el.textContent = `${days === 1 ? "Falta" : "Faltan"} ${days ? days + (days === 1 ? " día " : " días ") : ""}${p(s / 3600 % 24 | 0)}:${p(s / 60 % 60 | 0)}:${p(s % 60)} pa' la Navidad`;
 }
 
-/* Music box: "Silent Night" (public domain) synthesised with Web Audio, so there is no audio file to load. */
-const N = { G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3, E5: 659.3, F4: 349.2, F5: 698.5, G5: 784, E4: 329.6, C4: 261.6 };
-const song = "G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:3".split(" ").map(s => s.split(":"));
-N.D4 = 293.7;
-let audio, timer;
-function note(freq, at) {
-  for (const [mult, vol] of [[2, .12], [4, .025]]) {       // fundamental plus a bright overtone
-    const o = audio.createOscillator(), v = audio.createGain();
-    o.frequency.value = freq * mult; o.connect(v); v.connect(audio.destination);
-    v.gain.setValueAtTime(vol, at); v.gain.exponentialRampToValueAtTime(.001, at + 1.8);
-    o.start(at); o.stop(at + 1.8);
-  }
-}
-function play() {
-  let at = audio.currentTime + .1;
-  for (const [n, beats] of song) { note(N[n], at); at += beats * .48; }
-  timer = setTimeout(play, (at - audio.currentTime + 2) * 1000);
-}
-const mBtn = document.getElementById("music");
-mBtn.addEventListener("click", () => {
-  if (audio) { clearTimeout(timer); audio.close(); audio = null; }
-  else { try { audio = new AudioContext(); play(); } catch { mBtn.textContent = "Sin audio"; return; } }
-  mBtn.textContent = audio ? "❚❚ Música" : "♪ Música"; mBtn.setAttribute("aria-pressed", !!audio);
+/* Música: se usa el reproductor de YouTube con los videos publicados, sin copiar los audios. */
+const audio = document.getElementById("audio");
+document.getElementById("cancion").addEventListener("change", e => {
+  const opcion = e.target.selectedOptions[0], id = e.target.value;
+  const player = document.getElementById("player"), yt = document.getElementById("yt");
+  audio.pause(); audio.onerror = null; player.hidden = true; yt.removeAttribute("src");
+  if (!id) return;
+  const usarYouTube = () => {
+    player.hidden = false;
+    yt.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1`;
+    document.getElementById("ytlink").href = `https://www.youtube.com/watch?v=${id}`;
+  };
+  audio.onerror = usarYouTube;                              // no hay MP3 en la carpeta musica/
+  audio.src = opcion.dataset.mp3;
+  audio.play().catch(() => {});
 });
 
 const wish = document.getElementById("wish");
@@ -264,11 +482,16 @@ document.getElementById("f").addEventListener("submit", e => {
   lanterns.push({ x: W * (Math.random() < .5 ? rand(.12, .3) : rand(.7, .88)), y: ground - 20, age: 0, text: wish.value.trim() || "Paz en la Tierra" });
   wish.value = "";
 });
-window.claude?.hot?.snapshot(() => wish.value);
-window.claude?.hot?.ready(v => { if (v) wish.value = v; });
 
-cv.addEventListener("pointerdown", e => burst(e.clientX, e.clientY));
-addEventListener("resize", resize);
+cv.addEventListener("pointerdown", e => {
+  if (tocaSanta(e.clientX, e.clientY)) { derribo = { t: 0 }; santaCaido = nuevaCaida(); }
+  burst(e.clientX, e.clientY);
+});
+let pendiente;
+addEventListener("resize", () => {
+  clearTimeout(pendiente);
+  pendiente = setTimeout(() => { if (innerWidth !== W || Math.abs(innerHeight - H) > 90) resize(); }, 150);
+});
 resize(); countdown(); setInterval(countdown, 1000);
 requestAnimationFrame(frame);
 </script>
