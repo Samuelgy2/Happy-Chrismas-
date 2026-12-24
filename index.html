@@ -313,7 +313,7 @@ function caida(dt) {
   if (s.etapa !== "cae") duendes(s);
   g.save(); g.translate(s.x, s.y); g.scale(1.6, 1.6); santa(0, 0, s.giro); g.restore();
 
-  const frase = s.etapa === "cae" ? "¡Uy, parce!" : s.etapa === "llegan" ? "¡Ya vamos, patrón!" : s.etapa === "viajan" ? "¡Nos pi¡," : "";
+  const frase = s.etapa === "cae" ? "¡Uy, parce!" : s.etapa === "llegan" ? "¡Ya vamos, patrón!" : s.etapa === "viajan" ? "¡Nos pi¡" : "";
   if (frase) {
     g.font = '600 22px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
     g.fillText(frase, Math.max(120, Math.min(W - 120, s.x)), s.y - 70); g.shadowBlur = 0;
