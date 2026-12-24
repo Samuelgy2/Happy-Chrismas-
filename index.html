@@ -259,51 +259,101 @@ function cohetes(dt) {
   }
 }
 
-/* La caída tiene etapas: cae, junta los regalos y sale corriendo con ellos. */
-const nuevaCaida = () => ({ x: trineo.x, y: trineo.y, vx: -40, vy: -170, giro: 0, t: 0, enSuelo: 0, lado: 0, fin: false });
-const RECOGER = .6, CARGADO = 1.8;
+/* La escena de la caída avanza por etapas: cada una tiene su duración y luego pasa a la siguiente. */
+const VAGON = 70, ANCHO_TREN = VAGON * 3 + 6;
+const tren = { x: -ANCHO_TREN };
+const nuevaCaida = () => ({ x: trineo.x, y: trineo.y, vx: -40, vy: -170, giro: 0, t: 0, etapa: "cae", reloj: 0, fin: false });
+const entre = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u));
+const piso = () => ground - 2;
+const techo = () => ground + Math.min(46, (H - ground) * .3) - 24;
+const pasar = (s, etapa) => { s.etapa = etapa; s.reloj = 0; };
 
-function caida(dt) {
-  const s = santaCaido; if (!s || s.fin) return;
-  s.t += dt;
-  const suelo = ground - 16;
-  if (s.enSuelo === 0 && (s.y < suelo || s.vy < 0)) {
-    s.vy += 260 * dt; s.x = Math.max(30, Math.min(W - 30, s.x + s.vx * dt)); s.y += s.vy * dt; s.giro += 7 * dt;
-  } else {
-    s.y = suelo; s.enSuelo += dt; s.giro = s.enSuelo < RECOGER ? Math.PI / 2 : 0;
-  }
-  if (s.enSuelo > CARGADO) {
-    s.lado ||= s.x < W / 2 ? -1 : 1;                        // huye por el borde más cercano
-    s.x += s.lado * Math.max(90, W * .16) * dt;
-    if (s.x < -90 || s.x > W + 90) s.fin = true;
-  }
-  g.save(); g.translate(s.x, s.y); g.scale(1.6, 1.6);
-  if (s.giro === 0) {                                       // piernas al correr
-    const paso = s.lado ? Math.sin(s.t * 14) * 5 : 0;
-    g.strokeStyle = "#7a1424"; g.lineWidth = 4; g.lineCap = "round";
-    g.beginPath(); g.moveTo(-3, 8); g.lineTo(-4 - paso, 17); g.moveTo(3, 8); g.lineTo(4 + paso, 17); g.stroke();
-  }
-  santa(0, 0, s.giro); g.restore();
-  const frase = s.lado ? "¡Me llevo los regalos!" : s.t < 4 ? "¡Uy, parce!" : "";
-  if (frase) {
-    g.font = '600 22px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
-    g.fillText(frase, Math.max(100, Math.min(W - 100, s.x)), s.y - (s.lado ? 120 : 45)); g.shadowBlur = 0;
+function moverTren(dt) {
+  const s = santaCaido && !santaCaido.fin ? santaCaido : null;
+  const parada = s ? s.meta - ANCHO_TREN / 2 : 0;
+  const rapido = Math.max(170, W * .3);
+  if (s && (s.etapa === "bajan" || s.etapa === "esperan")) {
+    // viene a recogerlos y frena en la parada; si ya la pasó, da la vuelta
+    if (Math.abs(tren.x - parada) < rapido * dt) tren.x = parada;
+    else tren.x += rapido * dt;
+  } else tren.x += (s?.etapa === "viajan" ? rapido : 80) * dt;
+  if (tren.x > W + 40) {
+    if (s?.etapa === "viajan") s.fin = true;
+    tren.x = -ANCHO_TREN - 40;
   }
 }
 
-/* Los regalos están bajo el árbol hasta que Santa los recoge; entonces vuelan a su espalda. */
+function caida(dt) {
+  const s = santaCaido; if (!s || s.fin) return;
+  s.t += dt; s.reloj += dt;
+  const acostado = piso() - 14;
+  if (s.etapa === "cae") {
+    s.vy += 260 * dt; s.x = Math.max(30, Math.min(W - 30, s.x + s.vx * dt)); s.y += s.vy * dt; s.giro += 7 * dt;
+    if (s.vy > 0 && s.y >= acostado) {
+      s.y = acostado; s.giro = Math.PI / 2;
+      s.meta = Math.max(110, Math.min(W - 110, s.x));       // donde se reúnen y para el tren
+      s.lado = s.x < W / 2 ? -1 : 1;                        // los duendes entran por el borde más cercano
+      pasar(s, "llegan");
+    }
+  } else if (s.etapa === "llegan" && s.reloj > 2) { s.desde = s.x; pasar(s, "alzan"); }
+  else if (s.etapa === "alzan") {
+    s.x = entre(s.desde, s.meta, s.reloj);
+    s.y = entre(acostado, piso() - 52, s.reloj);
+    if (s.reloj > 1) pasar(s, "bajan");
+  } else if (s.etapa === "bajan") {
+    s.y = entre(piso(), techo(), s.reloj / .8) - 50;
+    if (s.reloj > .8) pasar(s, "esperan");
+  } else if (s.etapa === "esperan") {
+    s.y = techo() - 50;
+    if (tren.x === s.meta - ANCHO_TREN / 2 && s.reloj > .8) pasar(s, "viajan");
+  } else if (s.etapa === "viajan") {
+    s.x = tren.x + ANCHO_TREN / 2; s.y = techo() - 50;
+  }
+
+  if (s.etapa !== "cae") duendes(s);
+  g.save(); g.translate(s.x, s.y); g.scale(1.6, 1.6); santa(0, 0, s.giro); g.restore();
+
+  const frase = s.etapa === "cae" ? "¡Uy, parce!" : s.etapa === "llegan" ? "¡Ya vamos, patrón!" : s.etapa === "viajan" ? "¡Nos fuimos en el metro, ome!" : "";
+  if (frase) {
+    g.font = '600 22px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
+    g.fillText(frase, Math.max(120, Math.min(W - 120, s.x)), s.y - 70); g.shadowBlur = 0;
+  }
+}
+
+function duende(x, y, paso) {
+  g.save(); g.translate(x, y); g.lineCap = "round";
+  g.strokeStyle = "#d7263d"; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(-3, -12); g.lineTo(-4 - paso, -1); g.moveTo(3, -12); g.lineTo(4 + paso, -1); g.stroke();
+  g.fillStyle = "#1fa055"; g.beginPath(); g.moveTo(-9, -10); g.lineTo(9, -10); g.lineTo(5, -25); g.lineTo(-5, -25); g.fill();
+  g.strokeStyle = "#1fa055"; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(-5, -22); g.lineTo(-10, -37); g.moveTo(5, -22); g.lineTo(10, -37); g.stroke();   // brazos arriba
+  disc(0, -30, 6, "#f3c6a0"); disc(-2, -31, 1, "#222"); disc(2, -31, 1, "#222");
+  g.fillStyle = "#1fa055"; g.beginPath(); g.moveTo(-7, -33); g.lineTo(7, -33); g.lineTo(9, -46); g.fill();
+  disc(9, -46, 2.5, "#ffd34d");
+  g.restore();
+}
+
+function duendes(s) {
+  const enMarcha = s.etapa === "llegan" || s.etapa === "bajan";
+  const y = s.etapa === "llegan" || s.etapa === "alzan" ? piso() : s.etapa === "bajan" ? s.y + 50 : techo();
+  [-33, -11, 11, 33].forEach((d, i) => {
+    let x = s.etapa === "viajan" ? s.x + d : s.meta + d;
+    if (s.etapa === "llegan") x = entre(s.lado < 0 ? -60 : W + 60, s.meta, s.reloj / 1.9) + d;
+    duende(x, y, enMarcha ? Math.sin(s.t * 16 + i * 2) * 4 : 0);
+  });
+}
+
+/* Los regalos esperan bajo el árbol; cuando los duendes alzan a Santa, vuelan encima de él. */
 function regalos() {
   const th = Math.min(H * .42, W * .85), tw = th * .36, cx = W / 2, base = ground + 4, s = santaCaido;
-  if (s?.fin) return;                                       // ya se los llevó
-  const u = s ? Math.max(0, Math.min(1, (s.enSuelo - RECOGER) / (CARGADO - RECOGER))) : 0;
-  let pila = 0;
-  [[-1.0, .11, "#c8324a"], [-.55, .075, "#2d6cdf"], [.55, .09, "#d9a441"], [.98, .07, "#7b3fc4"]].forEach(([o, t, c]) => {
+  if (s?.fin) return;                                       // ya se los llevaron
+  const u = !s || s.etapa === "cae" || s.etapa === "llegan" ? 0 : s.etapa === "alzan" ? Math.min(1, s.reloj) : 1;
+  [[-1.0, .11, "#c8324a"], [-.55, .075, "#2d6cdf"], [.55, .09, "#d9a441"], [.98, .07, "#7b3fc4"]].forEach(([o, t, c], i) => {
     let w = th * t, x = cx + o * tw - w / 2, y = base + 6 - w * .8;
     if (u > 0) {
-      const chico = Math.min(w, 30);                        // se apilan encima de Santa
-      pila += chico * .8;
-      x += (s.x - chico / 2 - x) * u;
-      y += (s.y - 30 - pila - y) * u - Math.sin(u * Math.PI) * 60;
+      const chico = Math.min(w, 22);
+      x += (s.x + (i - 1.5) * 24 - chico / 2 - x) * u;
+      y += (s.y - 15 - chico * .8 - y) * u - Math.sin(u * Math.PI) * 60;
       w += (chico - w) * u;
     }
     g.fillStyle = c; g.fillRect(x, y, w, w * .8);
@@ -336,7 +386,7 @@ function rio(t) {
     glow(colores[(i + 2) % 5], x, agua + 8, 14 + 3 * Math.sin(t * 3 + i));
   }
   g.fillStyle = "#5b668c"; g.fillRect(0, via, W, 5);                       // viaducto
-  const largo = 70, x0 = (t * 80) % (W + largo * 8) - largo * 3;
+  const largo = 70, x0 = tren.x;
   for (let v = 0; v < 3; v++) {                                            // tren del metro
     const x = x0 + v * (largo + 3);
     g.fillStyle = "#f1f4f5"; g.beginPath(); g.roundRect(x, via - 24, largo, 24, [7, 7, 2, 2]); g.fill();
@@ -426,7 +476,7 @@ function lluvia(dt) {
 let last = 0;
 function frame(ms) {
   const t = ms / 1000, dt = Math.min(.05, t - last); last = t;
-  moverTrineo(dt, t); sky(t); luna(); g.drawImage(ciudad, 0, 0, W, H); metrocable(t); tree(t); rio(t); equipo(t); cohetes(dt); caida(dt); regalos(); gritoDerribo(); effects(dt, t); lluvia(dt);
+  moverTrineo(dt, t); sky(t); luna(); g.drawImage(ciudad, 0, 0, W, H); metrocable(t); tree(t); moverTren(dt); rio(t); equipo(t); cohetes(dt); caida(dt); regalos(); gritoDerribo(); effects(dt, t); lluvia(dt);
   requestAnimationFrame(frame);
 }
 
