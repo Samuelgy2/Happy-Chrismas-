@@ -166,6 +166,40 @@ function luna() {
   for (const [x, y, s] of [[-.3, -.2, .18], [.25, .3, .24], [.35, -.35, .1]]) disc(mx + x * r, my + y * r, s * r, "#ecdfae");
 }
 
+/* Carlos cruza la luna en su bici voladora. Va al fondo: se pinta antes que las laderas. */
+const NOMBRE_AMIGO = "Carlos";
+const CADA = 40, VUELO = 12;                                // segundos entre pasadas y lo que tarda en cruzar
+function carlos(t) {
+  const mx = W * .82, my = H * .3, r = Math.max(30, Math.min(W, H) * .07);
+  const u = calm ? .5 : ((t + CADA - 5) % CADA) / VUELO;      // la primera sale a los 5 segundos
+  if (u > 1) return;                                        // está esperando su turno
+  const x = calm ? mx : -90 + (W + 180) * u, y = my + (mx - x) * .12;
+  const e = Math.max(.9, r / 40), pedal = t * 7;
+  g.save(); g.translate(x, y); g.scale(e, e);
+  glow("#cfe0ff", 0, 0, 55, .45);                           // halo para que se vea fuera de la luna
+  g.rotate(-.12);
+  g.strokeStyle = g.fillStyle = "#05081a"; g.lineCap = g.lineJoin = "round"; g.lineWidth = 2.5;
+  for (const cx of [-22, 22]) {                             // ruedas con radios
+    g.beginPath(); g.arc(cx, 14, 13, 0, TAU); g.stroke();
+    g.lineWidth = 1; g.beginPath();
+    for (let i = 0; i < 4; i++) { const a = pedal + i * Math.PI / 4; g.moveTo(cx - Math.cos(a) * 13, 14 - Math.sin(a) * 13); g.lineTo(cx + Math.cos(a) * 13, 14 + Math.sin(a) * 13); }
+    g.stroke(); g.lineWidth = 2.5;
+  }
+  g.beginPath(); g.moveTo(-22, 14); g.lineTo(-7, -1); g.lineTo(13, -1); g.lineTo(2, 14); g.closePath();   // marco
+  g.moveTo(-7, -1); g.lineTo(2, 14); g.moveTo(22, 14); g.lineTo(12, -8); g.lineTo(17, -9); g.stroke();
+  g.lineWidth = 4.5; g.beginPath();                          // piernas, espalda y brazos
+  g.moveTo(-8, -5); g.lineTo(4 + Math.cos(pedal) * 4, 1); g.lineTo(2 + Math.cos(pedal) * 6, 14 + Math.sin(pedal) * 6);
+  g.moveTo(-8, -5); g.lineTo(0, -21); g.lineTo(13, -9); g.stroke();
+  disc(3, -28, 6.5, "#05081a");
+  g.fillRect(15, -10, 14, 9);                               // canasta con un duende
+  disc(22, -14, 5, "#05081a");
+  g.beginPath(); g.moveTo(17, -16); g.lineTo(27, -16); g.lineTo(29, -28); g.fill();
+  g.rotate(.12);
+  g.font = '600 15px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
+  g.fillText(NOMBRE_AMIGO, 0, 42);
+  g.restore();
+}
+
 function equipo(t) {
   const { x, y } = trineo;
   g.save(); g.translate(x, y); g.scale(escala(), escala());
@@ -313,7 +347,7 @@ function caida(dt) {
   if (s.etapa !== "cae") duendes(s);
   g.save(); g.translate(s.x, s.y); g.scale(1.6, 1.6); santa(0, 0, s.giro); g.restore();
 
-  const frase = s.etapa === "cae" ? "¡Uy, parce!" : s.etapa === "llegan" ? "¡Ya vamos, patrón!" : s.etapa === "viajan" ? "¡Nos pi¡" : "";
+  const frase = s.etapa === "cae" ? "¡Uy, parce!" : s.etapa === "llegan" ? "¡Ya vamos, patrón!" : s.etapa === "viajan" ? "¡Nos fuimos en el metro, ome!" : "";
   if (frase) {
     g.font = '600 22px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
     g.fillText(frase, Math.max(120, Math.min(W - 120, s.x)), s.y - 70); g.shadowBlur = 0;
@@ -476,7 +510,7 @@ function lluvia(dt) {
 let last = 0;
 function frame(ms) {
   const t = ms / 1000, dt = Math.min(.05, t - last); last = t;
-  moverTrineo(dt, t); sky(t); luna(); g.drawImage(ciudad, 0, 0, W, H); metrocable(t); tree(t); moverTren(dt); rio(t); equipo(t); cohetes(dt); caida(dt); regalos(); gritoDerribo(); effects(dt, t); lluvia(dt);
+  moverTrineo(dt, t); sky(t); luna(); carlos(t); g.drawImage(ciudad, 0, 0, W, H); metrocable(t); tree(t); moverTren(dt); rio(t); equipo(t); cohetes(dt); caida(dt); regalos(); gritoDerribo(); effects(dt, t); lluvia(dt);
   requestAnimationFrame(frame);
 }
 
