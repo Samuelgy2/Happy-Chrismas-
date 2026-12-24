@@ -174,9 +174,9 @@ function carlos(t) {
   const u = calm ? .5 : ((t + CADA - 5) % CADA) / VUELO;      // la primera sale a los 5 segundos
   if (u > 1) return;                                        // está esperando su turno
   const x = calm ? mx : -90 + (W + 180) * u, y = my + (mx - x) * .12;
-  const e = Math.max(.9, r / 40), pedal = t * 7;
+  const e = Math.max(.5, r / 80), pedal = t * 7;           // pequeño: es un detalle de fondo
   g.save(); g.translate(x, y); g.scale(e, e);
-  glow("#cfe0ff", 0, 0, 55, .45);                           // halo para que se vea fuera de la luna
+  glow("#cfe0ff", 0, 0, 45, .25);                           // halo para que se vea fuera de la luna
   g.rotate(-.12);
   g.strokeStyle = g.fillStyle = "#05081a"; g.lineCap = g.lineJoin = "round"; g.lineWidth = 2.5;
   for (const cx of [-22, 22]) {                             // ruedas con radios
@@ -195,8 +195,9 @@ function carlos(t) {
   disc(22, -14, 5, "#05081a");
   g.beginPath(); g.moveTo(17, -16); g.lineTo(27, -16); g.lineTo(29, -28); g.fill();
   g.rotate(.12);
-  g.font = '600 15px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = 6;
-  g.fillText(NOMBRE_AMIGO, 0, 42);
+  g.font = '600 18px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "rgba(255,255,255,.75)"; g.shadowColor = "#000"; g.shadowBlur = 6;
+  g.shadowBlur = 0; g.lineWidth = 3; g.strokeStyle = "#05081a"; g.strokeText(NOMBRE_AMIGO, 0, 44);  // borde: se lee sobre la luna
+  g.fillText(NOMBRE_AMIGO, 0, 44);
   g.restore();
 }
 
