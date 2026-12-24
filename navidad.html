@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Una noche de Navidad</title>
+<meta name="" content="Una tarjeta navideña animada: un árbol de luces que gira bajo una aurora, con nieve, un pueblo y el trineo de Papá Noel. Haz clic en el cielo para lanzar fuegos artificiales, escucha un villancico o envía un deseo en un farolillo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:wght@400;600&display=swap">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#050a1f;color:#fdf6e3;font-family:"Cormorant Garamond",Georgia,serif}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:pointer;touch-action:manipulation}
+  header{position:fixed;top:3vh;left:0;right:0;text-align:center;pointer-events:none;padding:0 12px}
+  h1{font-family:"Great Vibes",cursive;font-weight:400;font-size:clamp(3rem,9vw,6.5rem);line-height:1.1;
+     background:linear-gradient(100deg,#d9a441 20%,#fff6cf 40%,#d9a441 60%);background-size:250% 100%;
+     -webkit-background-clip:text;background-clip:text;color:transparent;
+     filter:drop-shadow(0 0 18px rgba(255,200,90,.45));animation:shine 6s linear infinite}
+  @keyframes shine{from{background-position:120% 0}to{background-position:-130% 0}}
+  #count{font-size:clamp(1rem,2.6vw,1.4rem);letter-spacing:.06em;font-variant-numeric:tabular-nums;text-shadow:0 1px 8px #000}
+  form{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;width:min(560px,94vw)}
+  input,button{font:600 1.05rem "Cormorant Garamond",Georgia,serif;border-radius:999px;border:1px solid rgba(255,220,150,.45);
+     background:rgba(10,16,40,.72);color:#fdf6e3;padding:10px 16px;backdrop-filter:blur(8px)}
+  input{flex:1;min-width:0}
+  button{cursor:pointer;white-space:nowrap}
+  button:hover,button:focus-visible,input:focus-visible{border-color:#ffd77a;box-shadow:0 0 16px rgba(255,200,90,.5);outline:none}
+  @media (prefers-reduced-motion:reduce){h1{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-label="Escena animada de Nochebuena. Haz clic para lanzar fuegos artificiales."></canvas>
+<header>
+  <h1>Feliz Navidad</h1>
+  <p id="count" aria-live="off"></p>
+</header>
+<form id="f">
+  <input id="wish" maxlength="40" placeholder="Deseo…" aria-label="Tu deseo" autocomplete="off">
+  <button type="submit">Enviar deseo 🏮</button>
+  <button type="button" id="music" aria-pressed="false">♪ Música</button>
+</form>
+<script>
+"use strict";
+const cv = document.getElementById("sky"), g = cv.getContext("2d");
+const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W, H, ground, stars, flakes, houses;
+const sparks = [], lanterns = [], shooting = [];
+
+/* Glows are pre-rendered once per colour: drawing an image is far cheaper than shadowBlur on every light. */
+const glowCache = {};
+function glow(color, x, y, r, alpha = 1) {
+  let s = glowCache[color];
+  if (!s) {
+    s = glowCache[color] = document.createElement("canvas");
+    s.width = s.height = 64;
+    const c = s.getContext("2d"), gr = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "#fff"); gr.addColorStop(.18, color); gr.addColorStop(1, "transparent");
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+  }
+  g.globalAlpha = alpha; g.drawImage(s, x - r, y - r, r * 2, r * 2); g.globalAlpha = 1;
+}
+const disc = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+
+/* Tree points live in 3D (angle, height, radius); they are projected each frame so it can spin. */
+const needles = Array.from({ length: 1500 }, () => {
+  const h = Math.pow(Math.random(), 1.35);                 // more points near the wide base
+  const tier = 1 - ((h * 7) % 1) * .38;                    // jagged tiers, like branches
+  return { h, a: rand(0, TAU), r: (1 - h) * tier * rand(.55, 1), c: ["#1f8a55", "#2fae6a", "#146b45"][Math.random() * 3 | 0] };
+});
+const lights = Array.from({ length: 170 }, (_, i) => {
+  const h = i / 170;
+  return { h, a: h * TAU * 7, r: (1 - h) * .98, c: ["#ffcf5c", "#ff4d5e", "#5cc8ff", "#ffffff"][i % 4], p: rand(0, TAU) };
+});
+
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  ground = H * .84;
+  stars = Array.from({ length: Math.min(260, W * H / 4000) }, () => ({ x: rand(0, W), y: rand(0, ground), r: rand(.3, 1.4), p: rand(0, TAU) }));
+  flakes = Array.from({ length: Math.min(320, W / 4) }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(.2, 1), p: rand(0, TAU) }));
+  houses = [];
+  for (let x = -10; x < W; x += rand(55, 100)) houses.push({ x, w: rand(38, 62), h: rand(28, 55), lit: Math.random() < .8 });
+}
+
+function sky(t) {
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#030617"); bg.addColorStop(.6, "#0d1b45"); bg.addColorStop(1, "#27386b");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  for (const s of stars) { g.globalAlpha = .55 + .45 * Math.sin(t * 2 + s.p); disc(s.x, s.y, s.r, "#fff"); }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "lighter";                  // aurora: overlapping translucent curtains
+  [["80,255,180", .2], ["90,160,255", .31], ["190,110,255", .25]].forEach(([rgb, y], k) => {
+    for (let x = 0; x <= W; x += 14) {
+      const top = H * y + Math.sin(x * .006 + t * .35 + k * 2) * 45 + Math.sin(x * .017 - t * .5) * 18;
+      const gr = g.createLinearGradient(0, top, 0, top + H * .2);
+      gr.addColorStop(0, "transparent");
+      gr.addColorStop(.6, `rgba(${rgb},${.085 + .04 * Math.sin(x * .03 + t + k)})`);
+      gr.addColorStop(1, "transparent");
+      g.fillStyle = gr; g.fillRect(x, top, 14, H * .2);
+    }
+  });
+  g.globalCompositeOperation = "source-over";
+}
+
+function moonAndSleigh(t) {
+  const mx = W * .82, my = H * .3, r = Math.max(30, Math.min(W, H) * .07);
+  glow("#ffeebb", mx, my, r * 3, .5); disc(mx, my, r, "#fdf3cd");
+  for (const [x, y, s] of [[-.3, -.2, .18], [.25, .3, .24], [.35, -.35, .1]]) disc(mx + x * r, my + y * r, s * r, "#ecdfae");
+  const span = W + 500, x = (t * 90) % span - 250, y = H * .3 + Math.sin(t * .9) * 22;
+  g.save(); g.translate(x, y); g.scale(Math.min(1, W / 800 + .25), Math.min(1, W / 800 + .25));
+  glow("#8fa8ff", 70, 0, 150, .3);                      // moonlit halo so the silhouette reads against the sky
+  g.fillStyle = g.strokeStyle = "#0a0f26"; g.lineWidth = 3; g.lineCap = "round";
+  g.beginPath(); g.moveTo(-30, 0); g.quadraticCurveTo(-28, 22, 0, 20); g.lineTo(24, 16); g.quadraticCurveTo(34, 6, 26, -4); g.lineTo(18, 6); g.lineTo(-14, 4); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(-28, 28); g.lineTo(26, 28); g.quadraticCurveTo(40, 26, 36, 16); g.stroke();
+  disc(-4, -4, 9, "#0a0f26"); disc(0, -18, 6, "#0a0f26"); disc(-20, -2, 10, "#0a0f26");     // Santa and sack
+  g.beginPath(); g.moveTo(-5, -22); g.lineTo(5, -23); g.lineTo(-11, -30); g.fill();
+  g.beginPath(); g.moveTo(26, 8); g.lineTo(150, -6); g.lineWidth = 1; g.stroke();
+  for (let i = 0; i < 3; i++) {                            // three galloping reindeer
+    const px = 62 + i * 44, py = -i * 5 + Math.sin(t * 7 + i) * 3, k = Math.sin(t * 9 + i * 2) * 6;
+    g.beginPath(); g.ellipse(px, py, 14, 7, -.1, 0, TAU); g.fill();
+    disc(px + 16, py - 10, 5, "#0a0f26");
+    g.lineWidth = 3; g.beginPath(); g.moveTo(px + 9, py - 3); g.lineTo(px + 15, py - 9);
+    g.moveTo(px - 8, py + 4); g.lineTo(px - 15 - k, py + 17); g.moveTo(px + 8, py + 4); g.lineTo(px + 15 + k, py + 16); g.stroke();
+    g.lineWidth = 1.5; g.beginPath(); g.moveTo(px + 16, py - 14); g.lineTo(px + 11, py - 25); g.moveTo(px + 14, py - 19); g.lineTo(px + 20, py - 25); g.stroke();
+  }
+  glow("#ff3344", 62 + 88 + 21, -20 + Math.sin(t * 7 + 2) * 3, 9);
+  g.restore();
+  for (let i = 1; i < 14; i++) glow("#ffd77a", x - 30 - i * 11, H * .3 + Math.sin((t - i * .12) * .9) * 22 + 18 + rand(-4, 4), 5, 1 - i / 14);
+}
+
+function land(t) {
+  g.fillStyle = "#111b3d"; g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, ground - 38 - Math.sin(x * .006 + 1) * 26);
+  g.lineTo(W, H); g.fill();
+  for (const h of houses) {
+    const y = ground - h.h;
+    g.fillStyle = "#0b1230"; g.fillRect(h.x, y, h.w, h.h + 12);
+    g.fillStyle = "#e8eeff"; g.beginPath(); g.moveTo(h.x - 6, y); g.lineTo(h.x + h.w / 2, y - h.h * .55); g.lineTo(h.x + h.w + 6, y); g.fill();
+    if (h.lit) {
+      glow("#ffb347", h.x + h.w / 2, y + h.h / 2, h.w * .7, .35);
+      g.fillStyle = "#ffcf6e"; g.fillRect(h.x + h.w * .2, y + h.h * .3, 9, 11); g.fillRect(h.x + h.w * .62, y + h.h * .3, 9, 11);
+    }
+  }
+  const snow = g.createLinearGradient(0, ground, 0, H);
+  snow.addColorStop(0, "#eef3ff"); snow.addColorStop(1, "#8b9bd0");
+  g.fillStyle = snow; g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, ground + Math.sin(x * .012) * 7);
+  g.lineTo(W, H); g.fill();
+}
+
+function star(x, y, r, spin) {
+  g.fillStyle = "#ffe27a"; g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2 + spin, q = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  g.fill();
+}
+
+function tree(t) {
+  const th = Math.min(H * .5, W * 1.05), tw = th * .36, cx = W / 2, base = ground + 4, spin = calm ? 0 : t * .35;
+  g.fillStyle = "#4a2c1a"; g.fillRect(cx - th * .035, base - th * .1, th * .07, th * .11);
+  glow("#2fae6a", cx, base - th * .4, th * .55, .18);
+  const project = p => {
+    const a = p.a + spin, z = Math.sin(a) * p.r;           // z: -1 is back, +1 is front
+    return { x: cx + Math.cos(a) * p.r * tw, y: base - th * .08 - p.h * th * .88 + z * tw * .18, z, p };
+  };
+  const all = needles.map(project).concat(lights.map(l => ({ ...project(l), light: true }))).sort((a, b) => a.z - b.z);
+  for (const q of all) {
+    const depth = .65 + q.z * .35;
+    if (q.light) glow(q.p.c, q.x, q.y, th * .03 * (depth + .3), Math.min(1, depth + .2) * (.7 + .3 * Math.sin(t * 3 + q.p.p)));
+    else { g.globalAlpha = .45 + depth * .55; disc(q.x, q.y, th * .0085 * (depth + .4), q.p.c); g.globalAlpha = 1; }
+  }
+  const top = base - th * .98;
+  glow("#ffd34d", cx, top, th * (.13 + .015 * Math.sin(t * 2.5))); star(cx, top, th * .045, Math.sin(t) * .12);
+  [[-1.0, .11, "#c8324a"], [-.55, .075, "#2d6cdf"], [.55, .09, "#d9a441"], [.98, .07, "#7b3fc4"]].forEach(([o, s, c]) => {
+    const w = th * s, x = cx + o * tw - w / 2, y = base + 6 - w * .8;
+    g.fillStyle = c; g.fillRect(x, y, w, w * .8);
+    g.fillStyle = "#fff3cc"; g.fillRect(x + w * .43, y, w * .14, w * .8); g.fillRect(x, y, w, w * .1);
+    g.strokeStyle = "#fff3cc"; g.lineWidth = 2; g.beginPath();
+    g.ellipse(x + w * .38, y - w * .08, w * .13, w * .08, .5, 0, TAU); g.ellipse(x + w * .62, y - w * .08, w * .13, w * .08, -.5, 0, TAU); g.stroke();
+  });
+}
+
+function burst(x, y) {
+  const c = ["#ffcf5c", "#ff5d73", "#6fd3ff", "#8dffb0", "#d79bff"][Math.random() * 5 | 0];
+  for (let i = 0; i < 90; i++) { const a = rand(0, TAU), v = rand(20, 210); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(.9, 1.6), c }); }
+}
+
+function effects(dt, t) {
+  if (!calm && Math.random() < dt / 4) shooting.push({ x: rand(0, W * .8), y: rand(0, H * .3), life: 1 });
+  for (let i = shooting.length - 1; i >= 0; i--) {
+    const s = shooting[i]; s.x += 520 * dt; s.y += 200 * dt; s.life -= dt;
+    g.strokeStyle = `rgba(255,255,255,${Math.max(0, s.life)})`; g.lineWidth = 1.5; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - 80, s.y - 31); g.stroke();
+    if (s.life <= 0) shooting.splice(i, 1);
+  }
+  g.globalCompositeOperation = "lighter";
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i]; p.life -= dt; if (p.life <= 0) { sparks.splice(i, 1); continue; }
+    p.vx *= .97; p.vy = p.vy * .97 + 60 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    glow(p.c, p.x, p.y, 7, Math.min(1, p.life));
+  }
+  g.globalCompositeOperation = "source-over";
+  for (let i = lanterns.length - 1; i >= 0; i--) {
+    const l = lanterns[i]; l.age += dt; l.y -= 38 * dt;
+    const x = l.x + Math.sin(l.age) * 18;
+    glow("#ff9d3c", x, l.y, 48, .8);
+    g.fillStyle = "#ffc46b"; g.beginPath(); g.moveTo(x - 14, l.y - 18); g.quadraticCurveTo(x, l.y - 26, x + 14, l.y - 18); g.lineTo(x + 9, l.y + 14); g.lineTo(x - 9, l.y + 14); g.fill();
+    g.font = '600 18px "Cormorant Garamond", serif'; g.textAlign = "center"; g.fillStyle = "#fff6dc"; g.shadowColor = "#000"; g.shadowBlur = 6;
+    g.fillText(l.text, Math.max(100, Math.min(W - 100, x)), l.y + 36); g.shadowBlur = 0;
+    if (l.y < H * .06) { burst(x, H * .2); lanterns.splice(i, 1); }
+  }
+}
+
+function snowfall(dt, t) {
+  for (const f of flakes) {
+    if (!calm) { f.y += (18 + f.z * 55) * dt; f.x += Math.sin(t + f.p) * 14 * dt; }
+    if (f.y > H) { f.y = -5; f.x = rand(0, W); }
+    g.globalAlpha = .35 + f.z * .6; disc(f.x, f.y, .6 + f.z * 2.4, "#fff");
+  }
+  g.globalAlpha = 1;
+}
+
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = Math.min(.05, t - last); last = t;
+  sky(t); moonAndSleigh(calm ? 5 : t + 3); land(t); tree(t); effects(dt, t); snowfall(dt, t);
+  requestAnimationFrame(frame);
+}
+
+/* Countdown uses the viewer's own clock and time zone. */
+function countdown() {
+  const now = new Date(), el = document.getElementById("count");
+  if (now.getMonth() === 11 && now.getDate() >= 25) { el.textContent = "¡Es Navidad! Que tu hogar se llene de calor y luz ✨"; return; }
+  const s = Math.floor((new Date(now.getFullYear(), 11, 25) - now) / 1000), p = n => String(n).padStart(2, "0");
+  const days = Math.floor(s / 86400);
+  el.textContent = `${days === 1 ? "Falta" : "Faltan"} ${days ? days + (days === 1 ? " día " : " días ") : ""}${p(s / 3600 % 24 | 0)}:${p(s / 60 % 60 | 0)}:${p(s % 60)} para Navidad`;
+}
+
+/* Music box: "Silent Night" (public domain) synthesised with Web Audio, so there is no audio file to load. */
+const N = { G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3, E5: 659.3, F4: 349.2, F5: 698.5, G5: 784, E4: 329.6, C4: 261.6 };
+const song = "G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:3".split(" ").map(s => s.split(":"));
+N.D4 = 293.7;
+let audio, timer;
+function note(freq, at) {
+  for (const [mult, vol] of [[2, .12], [4, .025]]) {       // fundamental plus a bright overtone
+    const o = audio.createOscillator(), v = audio.createGain();
+    o.frequency.value = freq * mult; o.connect(v); v.connect(audio.destination);
+    v.gain.setValueAtTime(vol, at); v.gain.exponentialRampToValueAtTime(.001, at + 1.8);
+    o.start(at); o.stop(at + 1.8);
+  }
+}
+function play() {
+  let at = audio.currentTime + .1;
+  for (const [n, beats] of song) { note(N[n], at); at += beats * .48; }
+  timer = setTimeout(play, (at - audio.currentTime + 2) * 1000);
+}
+const mBtn = document.getElementById("music");
+mBtn.addEventListener("click", () => {
+  if (audio) { clearTimeout(timer); audio.close(); audio = null; }
+  else { try { audio = new AudioContext(); play(); } catch { mBtn.textContent = "Sin audio"; return; } }
+  mBtn.textContent = audio ? "❚❚ Música" : "♪ Música"; mBtn.setAttribute("aria-pressed", !!audio);
+});
+
+const wish = document.getElementById("wish");
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  lanterns.push({ x: W * (Math.random() < .5 ? rand(.12, .3) : rand(.7, .88)), y: ground - 20, age: 0, text: wish.value.trim() || "Paz en la Tierra" });
+  wish.value = "";
+});
+window.claude?.hot?.snapshot(() => wish.value);
+window.claude?.hot?.ready(v => { if (v) wish.value = v; });
+
+cv.addEventListener("pointerdown", e => burst(e.clientX, e.clientY));
+addEventListener("resize", resize);
+resize(); countdown(); setInterval(countdown, 1000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
